@@ -7,15 +7,25 @@ const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const Razorpay = require("razorpay");
 const Order = require("./models/Order");
+
 require("dotenv").config();
-
-
-
 
 const app = express();
 
-app.use(cors());
+// ✅ MIDDLEWARE
 app.use(express.json());
+
+app.use(
+  cors({
+    origin: "http://localhost:5173",
+    methods: ["GET", "POST", "PUT", "DELETE"],
+    credentials: true,
+  })
+);
+
+// =====================================
+// 🔥 SIMPLE OTP SYSTEM (NO SMS)
+// =====================================
 
 let otpStore = {};
 
@@ -24,18 +34,19 @@ app.post("/send-otp", (req, res) => {
   const { phone } = req.body;
 
   if (!phone) {
-    return res.json({ message: "Phone required ❌" });
+    return res.json({ success: false, message: "Phone required ❌" });
   }
 
-  // random OTP
-  const otp = Math.floor(1000 + Math.random() * 9000);
+  const otp = 1234; // 🔥 FIXED OTP (demo ke liye)
+  // const otp = Math.floor(1000 + Math.random() * 9000);
 
   otpStore[phone] = otp;
 
-  console.log("OTP:", otp); // terminal में दिखेगा
+  console.log("OTP is:", otp); // 👈 Terminal me dikhega
 
   res.json({
-    message: "OTP Sent ✅ (check terminal)",
+    success: true,
+    message: "OTP Sent ✅ (check console)",
   });
 });
 
@@ -62,8 +73,12 @@ mongoose.connect("mongodb+srv://Mohan:mohan123@cluster0.mafpoqx.mongodb.net/?app
   .then(() => console.log("MongoDB Connected ✅"))
   .catch((err) => console.log(err));
 
+// =====================================
+// ✅ PRODUCT APIs
+// =====================================
 
-  app.post("/add-product", async (req, res) => {
+// ADD PRODUCT
+app.post("/add-product", async (req, res) => {
   try {
     const newProduct = new Product(req.body);
     await newProduct.save();
@@ -73,6 +88,7 @@ mongoose.connect("mongodb+srv://Mohan:mohan123@cluster0.mafpoqx.mongodb.net/?app
   }
 });
 
+// GET PRODUCTS
 app.get("/products", async (req, res) => {
   try {
     const products = await Product.find();
@@ -80,10 +96,6 @@ app.get("/products", async (req, res) => {
   } catch (err) {
     res.status(500).send(err);
   }
-});
-// Test route
-app.get("/", (req, res) => {
-  res.send("Backend + DB running 🚀");
 });
 
 // UPDATE PRODUCT
@@ -109,8 +121,38 @@ app.delete("/delete-product/:id", async (req, res) => {
     res.send(err);
   }
 });
-//REGISTER API
 
+// SAMPLE PRODUCTS
+app.get("/add-products", async (req, res) => {
+  await Product.insertMany([
+    {
+      name: "Nike Shoes 👟",
+      price: 2000,
+      image:
+        "https://images.unsplash.com/photo-1600185365483-26d7a4cc7519?w=400",
+    },
+    {
+      name: "Headphones 🎧",
+      price: 1500,
+      image:
+        "https://images.unsplash.com/photo-1518444028785-8b7c1f3b6b3b?w=400",
+    },
+    {
+      name: "Smart Watch ⌚",
+      price: 3000,
+      image:
+        "https://images.unsplash.com/photo-1516574187841-cb9cc2ca948b?w=400",
+    },
+  ]);
+
+  res.send("Products Added ✅");
+});
+
+// =====================================
+// ✅ AUTH (REGISTER / LOGIN)
+// =====================================
+
+// REGISTER
 app.post("/register", async (req, res) => {
   try {
     const { phone, password } = req.body;
@@ -130,8 +172,7 @@ app.post("/register", async (req, res) => {
   }
 });
 
-
-// LOGIN API
+// LOGIN
 app.post("/login", async (req, res) => {
   try {
     const { phone, password } = req.body;
@@ -154,50 +195,24 @@ app.post("/login", async (req, res) => {
       message: "Login Success ✅",
       token,
     });
-
   } catch (err) {
     res.send(err);
   }
 });
 
-app.get("/add-products", async (req, res) => {
-  await Product.insertMany([
-    
-    {
-      name: "Nike Shoes 👟",
-      price: 2000,
-      image: "https://images.unsplash.com/photo-1600185365483-26d7a4cc7519?w=400",
-    },
-    {
-      name: "Headphones 🎧",
-      price: 1500,
-      image: "https://images.unsplash.com/photo-1518444028785-8b7c1f3b6b3b?w=400",
-    },
-    {
-      name: "Smart Watch ⌚",
-      price: 3000,
-      image: "https://images.unsplash.com/photo-1516574187841-cb9cc2ca948b?w=400",
-    },
-  ]);
-
-  res.send("Products Added ✅");
-});
-app.get("/products", async (req, res) => {
-  const data = await Product.find();
-  res.json(data);
-});
-  
-
-// RAZORPAY PAYMENT
+// =====================================
+// 💳 RAZORPAY
+// =====================================
 
 const razorpay = new Razorpay({
   key_id: "YOUR_KEY_ID",
   key_secret: "YOUR_SECRET",
 });
 
+// CREATE ORDER
 app.post("/create-order", async (req, res) => {
   const options = {
-    amount: 50000, // ₹500 (paise में)
+    amount: 50000,
     currency: "INR",
     receipt: "order_rcptid_11",
   };
@@ -207,7 +222,6 @@ app.post("/create-order", async (req, res) => {
 });
 
 // SAVE ORDER
-
 app.post("/save-order", async (req, res) => {
   try {
     const { products, amount, paymentId } = req.body;
@@ -221,12 +235,23 @@ app.post("/save-order", async (req, res) => {
     await newOrder.save();
 
     res.json({ success: true, message: "Order Saved ✅" });
-
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
+// =====================================
+// ✅ TEST ROUTE
+// =====================================
+
+app.get("/", (req, res) => {
+  res.send("Backend Running 🚀");
+});
+
+// =====================================
+// 🚀 SERVER START
+// =====================================
+
 app.listen(5000, () => {
-  console.log("Server running on port 5000");
+  console.log("Server running on port 5000 🚀");
 });
